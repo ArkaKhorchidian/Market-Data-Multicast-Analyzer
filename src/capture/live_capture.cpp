@@ -31,6 +31,10 @@ void LiveCapture::stop() {
     if (pcap_) { pcap_close(pcap_); pcap_ = nullptr; }
 }
 
+void LiveCapture::break_loop() {
+    if (pcap_) pcap_breakloop(pcap_);
+}
+
 std::optional<Packet> LiveCapture::next_packet() {
     if (!pcap_ || !active_) return std::nullopt;
 

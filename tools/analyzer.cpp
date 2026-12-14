@@ -28,6 +28,18 @@
 #include <cstring>
 #include <cstdlib>
 #include <optional>
+#include <csignal>
+
+// Set by SIGINT/SIGTERM so live capture stops cleanly and the reports are
+// still printed (the default action would kill the process first).
+// pcap_next_ex() can block indefinitely on an idle interface, so the handler
+// also breaks the capture loop.
+static volatile std::sig_atomic_t g_stop = 0;
+static mda::LiveCapture*          g_live = nullptr;
+static void on_stop_signal(int) {
+    g_stop = 1;
+    if (g_live) g_live->break_loop();
+}
 
 // ---------------------------------------------------------------------------
 // Argument parsing helpers
@@ -255,12 +267,20 @@ int main(int argc, char* argv[]) {
         if (args.port)           std::cerr << " port=" << args.port;
         std::cerr << " (Ctrl-C to stop)\n";
 
-        while (cap.is_active()) {
+        g_live = &cap;
+        struct sigaction sa{};
+        sa.sa_handler = on_stop_signal;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGINT,  &sa, nullptr);
+        sigaction(SIGTERM, &sa, nullptr);
+
+        while (cap.is_active() && !g_stop) {
             auto pkt = cap.next_packet();
             if (!pkt) continue;
             pipeline.process_packet(*pkt);
             ++pkt_count;
         }
+        g_live = nullptr;
     }
 
     std::cerr << "Processed " << pkt_count << " packets.\n\n";
