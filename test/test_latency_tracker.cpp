@@ -1,8 +1,36 @@
 #include <gtest/gtest.h>
 #include "analysis/latency_tracker.hpp"
+#include "analysis/burst_detector.hpp"
 #include <cmath>
 
 using namespace mda;
+
+// A burst that lasts longer than the sliding window is still one burst. The
+// detector used to re-fire whenever the window's oldest packet was evicted,
+// i.e. on almost every packet of a sustained burst.
+TEST(BurstDetector, SustainedBurstReportedOnce) {
+    BurstDetector bd(10, 1'000'000);              // 10 pkts within 1 ms
+    uint64_t t = 1'000'000'000;
+    for (int i = 0; i < 5000; ++i) bd.on_packet(t + i * 1'000ULL);  // 5 ms @ 1 Mpps
+    ASSERT_EQ(bd.bursts().size(), 1u);
+    const auto& ev = bd.bursts()[0];
+    EXPECT_EQ(ev.start_ns, t);
+    EXPECT_EQ(ev.end_ns, t + 4999 * 1'000ULL);
+    EXPECT_EQ(ev.packet_count, 5000u);
+}
+
+TEST(BurstDetector, SeparateBurstsAfterQuietPeriod) {
+    BurstDetector bd(10, 1'000'000);
+    uint64_t t = 1'000'000'000;
+    for (int i = 0; i < 20; ++i) bd.on_packet(t + i * 1'000ULL);
+    t += 10'000'000;                               // 10 ms of silence
+    bd.on_packet(t);                               // lone packet: no burst
+    t += 10'000'000;
+    for (int i = 0; i < 30; ++i) bd.on_packet(t + i * 1'000ULL);
+    ASSERT_EQ(bd.bursts().size(), 2u);
+    EXPECT_EQ(bd.bursts()[0].packet_count, 20u);
+    EXPECT_EQ(bd.bursts()[1].packet_count, 30u);
+}
 
 TEST(LatencyTracker, Empty) {
     LatencyTracker lt;

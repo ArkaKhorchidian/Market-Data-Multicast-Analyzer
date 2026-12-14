@@ -25,6 +25,9 @@ public:
     BurstDetector(uint32_t min_packets, uint64_t window_ns);
 
     // Returns BurstEvent on the first tick of each new burst, nullopt otherwise.
+    // A burst lasts until the window holds fewer than min_packets again; while
+    // it continues, the entry in bursts() is extended (end_ns, packet_count,
+    // duration and rate) rather than a new event being raised.
     std::optional<BurstEvent> on_packet(uint64_t timestamp_ns);
 
     const std::vector<BurstEvent>& bursts() const { return bursts_; }
@@ -35,7 +38,7 @@ private:
     uint64_t window_ns_;
     std::deque<uint64_t>    window_;
     std::vector<BurstEvent> bursts_;
-    uint64_t last_burst_start_ns_{0};
+    bool     in_burst_{false};
 };
 
 } // namespace mda
