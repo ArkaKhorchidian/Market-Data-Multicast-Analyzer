@@ -122,6 +122,10 @@ inline uint64_t itch_timestamp_ns(const uint8_t ts[6]) {
 std::optional<FeedMessage> parse_itch_message(std::span<const uint8_t> msg);
 
 // Parse all ITCH messages from a complete MOLDUDP64-framed UDP payload.
+// One FeedMessage is returned per message in the datagram, each carrying its
+// MOLDUDP64 sequence number. Message types that are not decoded (or are
+// truncated) are returned with msg_type == MsgType::Unknown so that sequence
+// gap detection still sees them.
 std::vector<FeedMessage> parse_mold_udp64(std::span<const uint8_t> payload);
 
 } // namespace mda

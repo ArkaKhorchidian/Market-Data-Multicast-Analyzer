@@ -92,10 +92,14 @@ std::vector<FeedMessage> parse_mold_udp64(std::span<const uint8_t> payload) {
         offset += 2;
         if (offset + msg_len > payload.size()) break;
         auto parsed = parse_itch_message(payload.subspan(offset, msg_len));
-        if (parsed) {
-            parsed->seq_num = static_cast<uint32_t>(seq + i);
-            result.push_back(*parsed);
-        }
+        // Every message in the datagram consumes a MoldUDP64 sequence number,
+        // including the ITCH types this decoder does not model (X, C, F, S,
+        // R, ...). Emit a placeholder for those so sequence tracking sees a
+        // contiguous stream instead of a phantom gap per skipped message.
+        FeedMessage msg = parsed ? *parsed : FeedMessage{};
+        if (!parsed) msg.msg_type = MsgType::Unknown;
+        msg.seq_num = static_cast<uint32_t>(seq + i);
+        result.push_back(msg);
         offset += msg_len;
     }
     return result;
