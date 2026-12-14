@@ -2,6 +2,7 @@
 // Per-packet CSV output for Python visualization scripts.
 // Columns: timestamp_ns, iat_ns, seq_num, msg_type, gap_detected, gap_size
 
+#include <cstdint>
 #include <string>
 #include <fstream>
 
