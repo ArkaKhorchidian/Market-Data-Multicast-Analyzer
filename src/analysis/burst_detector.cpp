@@ -16,25 +16,36 @@ BurstDetector::on_packet(uint64_t timestamp_ns) {
     while (!window_.empty() && timestamp_ns - window_.front() > window_ns_)
         window_.pop_front();
 
-    if (window_.size() >= min_packets_) {
-        uint64_t burst_start = window_.front();
-        // Fire only once per burst (don't re-fire while we stay inside the same burst)
-        if (burst_start != last_burst_start_ns_) {
-            last_burst_start_ns_ = burst_start;
-            BurstEvent ev{};
-            ev.start_ns     = burst_start;
-            ev.end_ns       = timestamp_ns;
-            ev.packet_count = static_cast<uint32_t>(window_.size());
-            double dur_ns   = static_cast<double>(timestamp_ns - burst_start);
-            ev.duration_us  = dur_ns / 1000.0;
-            ev.implied_rate_mpps = (dur_ns > 0)
-                ? static_cast<double>(ev.packet_count) / dur_ns * 1000.0
-                : 0.0;
-            bursts_.push_back(ev);
-            return ev;
-        }
+    auto update_timing = [](BurstEvent& ev) {
+        double dur_ns  = static_cast<double>(ev.end_ns - ev.start_ns);
+        ev.duration_us = dur_ns / 1000.0;
+        ev.implied_rate_mpps = (dur_ns > 0)
+            ? static_cast<double>(ev.packet_count) / dur_ns * 1000.0
+            : 0.0;
+    };
+
+    if (window_.size() < min_packets_) {
+        in_burst_ = false;          // rate fell below threshold: burst is over
+        return std::nullopt;
     }
-    return std::nullopt;
+
+    if (in_burst_) {
+        // Still inside the same burst: extend it, do not raise a new event.
+        BurstEvent& ev = bursts_.back();
+        ev.end_ns = timestamp_ns;
+        ++ev.packet_count;
+        update_timing(ev);
+        return std::nullopt;
+    }
+
+    in_burst_ = true;
+    BurstEvent ev{};
+    ev.start_ns     = window_.front();
+    ev.end_ns       = timestamp_ns;
+    ev.packet_count = static_cast<uint32_t>(window_.size());
+    update_timing(ev);
+    bursts_.push_back(ev);
+    return ev;
 }
 
 std::string BurstDetector::report() const {
