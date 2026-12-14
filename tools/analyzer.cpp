@@ -128,6 +128,7 @@ struct Pipeline {
     bool     verbose    = false;
     bool     feed_itch  = false;
     bool     show_book  = false;
+    uint16_t port       = 0;    // UDP destination port filter, 0 = any
 
     void process_packet(const mda::Packet& pkt) {
         using namespace mda;
@@ -147,7 +148,7 @@ struct Pipeline {
 
         // --- UDP ---
         std::span<const uint8_t> payload;
-        const UDPHeader* udp = parse_udp(udp_span, payload);
+        const UDPHeader* udp = parse_udp(udp_span, payload, port);
         if (!udp) return;
 
         // --- Latency / burst tracking (done at UDP level regardless of feed) ---
@@ -227,6 +228,7 @@ int main(int argc, char* argv[]) {
     pipeline.verbose   = args.verbose;
     pipeline.feed_itch = args.feed_itch;
     pipeline.show_book = args.book;
+    pipeline.port      = args.port;   // applies to --pcap too, not only the live BPF filter
 
     if (!args.csv_file.empty()) {
         pipeline.csv.emplace(args.csv_file);
