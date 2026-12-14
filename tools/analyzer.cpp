@@ -142,8 +142,9 @@ struct Pipeline {
         lat.on_packet(pkt.timestamp_ns);
         burst.on_packet(pkt.timestamp_ns);
 
-        uint64_t iat_ns = (last_ts_ns > 0) ? pkt.timestamp_ns - last_ts_ns : 0;
-        last_ts_ns = pkt.timestamp_ns;
+        uint64_t iat_ns = (last_ts_ns > 0 && pkt.timestamp_ns > last_ts_ns)
+                        ? pkt.timestamp_ns - last_ts_ns : 0;
+        if (pkt.timestamp_ns > last_ts_ns) last_ts_ns = pkt.timestamp_ns;
 
         // --- Feed parsing ---
         std::vector<FeedMessage> msgs;

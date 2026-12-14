@@ -55,3 +55,17 @@ TEST(LatencyTracker, Percentile99GTp50) {
     lt.on_packet(99 * 1000ULL + 1'000'000); // last IAT = 1ms vs 1us
     EXPECT_GT(lt.iat_percentile(0.99), lt.iat_percentile(0.50));
 }
+
+// Capture timestamps are not guaranteed to be monotonic (multi-queue NICs,
+// merged pcaps, NTP steps). A packet stamped slightly earlier than its
+// predecessor must not produce an IAT of ~1.8e19 ns via unsigned wrap-around.
+TEST(LatencyTracker, OutOfOrderTimestampDoesNotWrap) {
+    LatencyTracker lt;
+    lt.on_packet(10'000);
+    lt.on_packet(20'000);
+    lt.on_packet(19'500);   // 500 ns earlier than the previous packet
+    lt.on_packet(30'000);
+    EXPECT_LE(lt.iat_max_ns(), 10'500.0);
+    EXPECT_LT(lt.iat_mean_ns(), 1e6);
+    for (uint64_t iat : lt.iats_ns()) EXPECT_LE(iat, 10'500u);
+}

@@ -16,9 +16,13 @@ void LatencyTracker::on_packet(uint64_t timestamp_ns) {
         timestamps_ns_.push_back(timestamp_ns);
         return;
     }
-    uint64_t iat = timestamp_ns - last_ts_ns_;
+    // Capture timestamps can step backwards (multi-queue capture, merged
+    // pcaps, clock adjustments). Count a reordered packet as IAT 0 instead of
+    // letting the unsigned subtraction wrap to ~1.8e19 ns, and keep measuring
+    // from the latest timestamp seen.
+    uint64_t iat = (timestamp_ns > last_ts_ns_) ? timestamp_ns - last_ts_ns_ : 0;
     iats_ns_.push_back(iat);
-    last_ts_ns_ = timestamp_ns;
+    if (timestamp_ns > last_ts_ns_) last_ts_ns_ = timestamp_ns;
     timestamps_ns_.push_back(timestamp_ns);
     ++packet_count_;
 }
