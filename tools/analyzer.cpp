@@ -16,6 +16,7 @@
 #include "analysis/latency_tracker.hpp"
 #include "analysis/burst_detector.hpp"
 #include "analysis/book_reconstructor.hpp"
+#include "analysis/feed_dispatch.hpp"
 #include "output/reporter.hpp"
 #include "output/csv_writer.hpp"
 #include "util/timestamp.hpp"
@@ -160,19 +161,7 @@ struct Pipeline {
             if (gap_ev && show_book) book.mark_stale();
 
             if (show_book) {
-                switch (msg.msg_type) {
-                    case MsgType::Add:
-                        book.on_add(msg.order_id, msg.side, msg.price,
-                                    msg.quantity, pkt.timestamp_ns);
-                        break;
-                    case MsgType::Delete:
-                        book.on_delete(msg.order_id, pkt.timestamp_ns);
-                        break;
-                    case MsgType::Trade:
-                        book.on_trade(msg.price, msg.quantity, pkt.timestamp_ns);
-                        break;
-                    default: break;
-                }
+                apply_to_book(book, msg, pkt.timestamp_ns);
                 std::cout << format_ns_hms(pkt.timestamp_ns) << "\n"
                           << book.snapshot_str(5) << "\n";
             }

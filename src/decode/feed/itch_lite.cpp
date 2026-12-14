@@ -41,7 +41,7 @@ std::optional<FeedMessage> parse_itch_message(std::span<const uint8_t> msg) {
             if (msg.size() < sizeof(ItchOrderExecuted)) return std::nullopt;
             ItchOrderExecuted raw{};
             std::memcpy(&raw, msg.data(), sizeof(raw));
-            out.msg_type       = MsgType::Trade;
+            out.msg_type       = MsgType::Execute;
             out.exchange_ts_ns = itch_timestamp_ns(raw.timestamp);
             out.order_id       = be64toh(raw.order_ref);
             out.quantity       = ntohl(raw.executed_shares);
@@ -51,8 +51,9 @@ std::optional<FeedMessage> parse_itch_message(std::span<const uint8_t> msg) {
             if (msg.size() < sizeof(ItchOrderReplace)) return std::nullopt;
             ItchOrderReplace raw{};
             std::memcpy(&raw, msg.data(), sizeof(raw));
-            out.msg_type       = MsgType::Add; // replace = delete old + add new
+            out.msg_type       = MsgType::Replace; // delete orig + add new, same side
             out.exchange_ts_ns = itch_timestamp_ns(raw.timestamp);
+            out.orig_order_id  = be64toh(raw.orig_order_ref);
             out.order_id       = be64toh(raw.new_order_ref);
             out.price    = static_cast<int64_t>(ntohl(raw.price)) * 10000LL;
             out.quantity = ntohl(raw.shares);
