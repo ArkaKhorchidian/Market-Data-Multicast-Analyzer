@@ -16,7 +16,7 @@ void CsvWriter::write_packet(uint64_t timestamp_ns, uint64_t iat_ns,
     out_ << timestamp_ns << ','
          << iat_ns       << ','
          << seq_num      << ','
-         << msg_type     << ','
+         << (msg_type != '\0' ? msg_type : '?') << ','   // '?' = undecoded
          << (gap_detected ? 1 : 0) << ','
          << gap_size     << '\n';
 }
