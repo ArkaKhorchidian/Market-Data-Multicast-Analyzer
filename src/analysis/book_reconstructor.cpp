@@ -19,18 +19,19 @@ void BookReconstructor::add_to_level(char side, int64_t price, uint32_t qty) {
     (void)lvl_map; // suppress warning
 }
 
-void BookReconstructor::remove_from_level(char side, int64_t price, uint32_t qty) {
+void BookReconstructor::remove_from_level(char side, int64_t price, uint32_t qty,
+                                          bool order_gone) {
     if (side == 'B' || side == 'b') {
         auto it = bid_levels_.find(price);
         if (it == bid_levels_.end()) return;
         it->second.first  = (it->second.first  > qty) ? it->second.first  - qty : 0;
-        it->second.second = (it->second.second  > 0)  ? it->second.second - 1   : 0;
+        if (order_gone && it->second.second > 0) --it->second.second;
         if (it->second.first == 0) bid_levels_.erase(it);
     } else {
         auto it = ask_levels_.find(price);
         if (it == ask_levels_.end()) return;
         it->second.first  = (it->second.first  > qty) ? it->second.first  - qty : 0;
-        it->second.second = (it->second.second  > 0)  ? it->second.second - 1   : 0;
+        if (order_gone && it->second.second > 0) --it->second.second;
         if (it->second.first == 0) ask_levels_.erase(it);
     }
 }
@@ -45,7 +46,7 @@ void BookReconstructor::on_add(uint64_t order_id, char side, int64_t price,
 void BookReconstructor::on_delete(uint64_t order_id, uint64_t timestamp_ns) {
     auto it = orders_.find(order_id);
     if (it == orders_.end()) { stale_ = true; return; }
-    remove_from_level(it->second.side, it->second.price, it->second.qty);
+    remove_from_level(it->second.side, it->second.price, it->second.qty, true);
     orders_.erase(it);
     last_update_ns_ = timestamp_ns;
 }
@@ -54,8 +55,13 @@ void BookReconstructor::on_execute(uint64_t order_id, uint32_t executed_qty,
                                     uint64_t timestamp_ns) {
     auto it = orders_.find(order_id);
     if (it == orders_.end()) { stale_ = true; return; }
-    remove_from_level(it->second.side, it->second.price, executed_qty);
-    if (it->second.qty <= executed_qty)
+    // Never take more than this order's own shares off the level. Executing
+    // more than is resting means we missed an update, so flag the book.
+    if (executed_qty > it->second.qty) stale_ = true;
+    const bool     filled  = executed_qty >= it->second.qty;
+    const uint32_t removed = filled ? it->second.qty : executed_qty;
+    remove_from_level(it->second.side, it->second.price, removed, filled);
+    if (filled)
         orders_.erase(it);
     else
         it->second.qty -= executed_qty;
