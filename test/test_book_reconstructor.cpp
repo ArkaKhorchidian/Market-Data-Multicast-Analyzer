@@ -77,6 +77,38 @@ TEST(BookReconstructor, ExecuteFullRemoves) {
     EXPECT_TRUE(book.asks(5).empty());
 }
 
+// A partial execution leaves the order resting: the level must keep counting it.
+TEST(BookReconstructor, PartialExecuteKeepsOrderCount) {
+    BookReconstructor book;
+    book.on_add(1, 'S', 10000, 200, 1000);
+    book.on_add(2, 'S', 10000, 300, 1000);
+    book.on_execute(1, 50, 2000);
+    auto asks = book.asks(1);
+    ASSERT_EQ(asks.size(), 1u);
+    EXPECT_EQ(asks[0].qty, 450u);
+    EXPECT_EQ(asks[0].order_count, 2u);
+
+    book.on_execute(1, 150, 3000);       // order 1 now fully filled
+    asks = book.asks(1);
+    ASSERT_EQ(asks.size(), 1u);
+    EXPECT_EQ(asks[0].qty, 300u);
+    EXPECT_EQ(asks[0].order_count, 1u);
+}
+
+// An execution larger than the order (e.g. after a missed message) may only
+// remove that order's own shares, never other orders at the same price.
+TEST(BookReconstructor, OverExecuteOnlyRemovesOwnShares) {
+    BookReconstructor book;
+    book.on_add(1, 'B', 10000, 100, 1000);
+    book.on_add(2, 'B', 10000, 400, 1000);
+    book.on_execute(1, 250, 2000);
+    auto bids = book.bids(1);
+    ASSERT_EQ(bids.size(), 1u);
+    EXPECT_EQ(bids[0].qty, 400u);
+    EXPECT_EQ(bids[0].order_count, 1u);
+    EXPECT_TRUE(book.is_stale());
+}
+
 TEST(BookReconstructor, StaleOnMissingDelete) {
     BookReconstructor book;
     EXPECT_FALSE(book.is_stale());

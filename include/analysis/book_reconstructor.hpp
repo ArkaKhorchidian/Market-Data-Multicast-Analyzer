@@ -61,7 +61,9 @@ private:
     uint64_t last_update_ns_ = 0;
 
     void add_to_level(char side, int64_t price, uint32_t qty);
-    void remove_from_level(char side, int64_t price, uint32_t qty);
+    // Removes qty shares from a level; order_gone says whether an order left
+    // the level (delete / full fill) or only shrank (partial fill).
+    void remove_from_level(char side, int64_t price, uint32_t qty, bool order_gone);
 };
 
 } // namespace mda
