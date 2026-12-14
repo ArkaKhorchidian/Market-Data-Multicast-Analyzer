@@ -1,5 +1,6 @@
 #include "capture/pcap_reader.hpp"
 #include <pcap/pcap.h>
+#include <algorithm>
 #include <cstring>
 
 namespace mda {
@@ -25,8 +26,11 @@ std::optional<Packet> PcapReader::next_packet() {
     pkt.timestamp_ns = static_cast<uint64_t>(hdr->ts.tv_sec)  * 1'000'000'000ULL
                      + static_cast<uint64_t>(hdr->ts.tv_usec) * 1'000ULL;
     pkt.len    = hdr->len;
-    pkt.caplen = hdr->caplen;
+    // Frames larger than Packet::data are truncated; caplen must describe the
+    // bytes actually stored, or callers that build spans from it read past the
+    // end of the buffer.
     size_t copy_len = std::min(static_cast<size_t>(hdr->caplen), sizeof(pkt.data));
+    pkt.caplen = static_cast<uint32_t>(copy_len);
     std::memcpy(pkt.data, data, copy_len);
     return pkt;
 }

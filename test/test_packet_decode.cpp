@@ -119,3 +119,46 @@ TEST(UDP, PortFilterZeroAcceptsAny) {
     std::span<const uint8_t> payload;
     EXPECT_NE(parse_udp(sp, payload, 0), nullptr); // port_filter=0 → accept any
 }
+
+// ------------------------------ PcapReader -----------------------------------
+
+#include "capture/pcap_reader.hpp"
+#include <cstdio>
+#include <string>
+#include <vector>
+#include <unistd.h>
+
+// A capture taken with a large snaplen (65535 is the tcpdump default) can hold
+// frames bigger than Packet::data. The reader must report only the bytes it
+// actually copied, otherwise every span built from (data, caplen) reads past
+// the end of the Packet.
+TEST(PcapReader, OversizedFrameCaplenClampedToBuffer) {
+    const size_t frame_len = MAX_PACKET_SIZE + 1000;
+    std::string path = "/tmp/mda_oversized_" + std::to_string(getpid()) + ".pcap";
+
+    FILE* f = std::fopen(path.c_str(), "wb");
+    ASSERT_NE(f, nullptr);
+    const uint32_t ghdr[6] = {0xa1b2c3d4u, 0x00040002u, 0, 0, 65535, 1};
+    std::fwrite(ghdr, sizeof(ghdr), 1, f);
+    const uint32_t rhdr[4] = {1, 0, static_cast<uint32_t>(frame_len),
+                              static_cast<uint32_t>(frame_len)};
+    std::fwrite(rhdr, sizeof(rhdr), 1, f);
+    std::vector<uint8_t> frame(frame_len, 0xAB);
+    std::fwrite(frame.data(), 1, frame.size(), f);
+    std::fclose(f);
+
+    PcapReader reader(path);
+    ASSERT_TRUE(reader.is_open()) << reader.error();
+    auto pkt = reader.next_packet();
+    std::remove(path.c_str());
+    ASSERT_TRUE(pkt.has_value());
+
+    EXPECT_EQ(pkt->len, frame_len);              // wire length is preserved
+    ASSERT_LE(pkt->caplen, MAX_PACKET_SIZE);     // but caplen fits the buffer
+
+    // Walking the captured bytes must stay inside the Packet.
+    auto raw = std::span<const uint8_t>(pkt->data, pkt->caplen);
+    size_t ab = 0;
+    for (uint8_t b : raw) ab += (b == 0xAB);
+    EXPECT_EQ(ab, MAX_PACKET_SIZE);
+}
