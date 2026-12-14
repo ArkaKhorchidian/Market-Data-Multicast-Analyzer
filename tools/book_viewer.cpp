@@ -123,6 +123,22 @@ int main(int argc, char* argv[]) {
                               << "  [DEL oid=" << msg.order_id << "]\n";
                     book_changed = true;
                     break;
+                case MsgType::Execute:
+                    book.on_execute(msg.order_id, msg.quantity, pkt.timestamp_ns);
+                    std::cout << format_ns_hms(pkt.timestamp_ns)
+                              << "  [EXEC oid=" << msg.order_id
+                              << " x " << msg.quantity << "]\n";
+                    book_changed = true;
+                    break;
+                case MsgType::Replace:
+                    book.on_replace(msg.orig_order_id, msg.order_id, msg.price,
+                                    msg.quantity, pkt.timestamp_ns);
+                    std::cout << format_ns_hms(pkt.timestamp_ns)
+                              << "  [REPLACE oid=" << msg.orig_order_id
+                              << " -> " << msg.order_id << " " << msg.price / 1e8
+                              << " x " << msg.quantity << "]\n";
+                    book_changed = true;
+                    break;
                 case MsgType::Trade:
                     book.on_trade(msg.price, msg.quantity, pkt.timestamp_ns);
                     std::cout << format_ns_hms(pkt.timestamp_ns)

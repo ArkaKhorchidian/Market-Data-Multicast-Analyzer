@@ -132,3 +132,62 @@ TEST(BookReconstructor, MarkStaleManual) {
     book.mark_stale();
     EXPECT_TRUE(book.is_stale());
 }
+
+// ------------------- ITCH executions / replaces reach the book ----------------
+
+#include "analysis/feed_dispatch.hpp"
+#include "decode/feed/itch_lite.hpp"
+#include <vector>
+
+namespace {
+void be(std::vector<uint8_t>& v, size_t off, uint64_t x, int n) {
+    for (int i = 0; i < n; ++i) v[off + i] = static_cast<uint8_t>(x >> (8 * (n - 1 - i)));
+}
+std::vector<uint8_t> itch_add(uint64_t ref, char side, uint32_t shares, uint32_t px) {
+    std::vector<uint8_t> m(36, 0);
+    m[0] = 'A'; be(m, 11, ref, 8); m[19] = static_cast<uint8_t>(side);
+    be(m, 20, shares, 4); be(m, 32, px, 4);
+    return m;
+}
+std::vector<uint8_t> itch_exec(uint64_t ref, uint32_t shares) {
+    std::vector<uint8_t> m(31, 0);
+    m[0] = 'E'; be(m, 11, ref, 8); be(m, 19, shares, 4);
+    return m;
+}
+std::vector<uint8_t> itch_replace(uint64_t old_ref, uint64_t new_ref,
+                                  uint32_t shares, uint32_t px) {
+    std::vector<uint8_t> m(35, 0);
+    m[0] = 'U'; be(m, 11, old_ref, 8); be(m, 19, new_ref, 8);
+    be(m, 27, shares, 4); be(m, 31, px, 4);
+    return m;
+}
+void feed(BookReconstructor& book, const std::vector<uint8_t>& m) {
+    auto msg = parse_itch_message({m.data(), m.size()});
+    ASSERT_TRUE(msg.has_value());
+    apply_to_book(book, *msg, 1000);
+}
+} // namespace
+
+TEST(BookReconstructor, ItchOrderExecutedReducesRestingOrder) {
+    BookReconstructor book;
+    feed(book, itch_add(7, 'S', 300, 1'000'000));     // 300 @ 100.0000
+    feed(book, itch_exec(7, 100));
+    auto asks = book.asks(1);
+    ASSERT_EQ(asks.size(), 1u);
+    EXPECT_EQ(asks[0].qty, 200u);
+    feed(book, itch_exec(7, 200));
+    EXPECT_TRUE(book.asks(5).empty());
+    EXPECT_FALSE(book.is_stale());
+}
+
+TEST(BookReconstructor, ItchOrderReplaceMovesOrder) {
+    BookReconstructor book;
+    feed(book, itch_add(7, 'B', 100, 1'000'000));     // bid 100 @ 100.0000
+    feed(book, itch_replace(7, 8, 150, 1'000'500));   // -> 150 @ 100.0500
+    auto bids = book.bids(5);
+    ASSERT_EQ(bids.size(), 1u);                       // old level is gone
+    EXPECT_EQ(bids[0].price, 1'000'500LL * 10000);
+    EXPECT_EQ(bids[0].qty, 150u);
+    EXPECT_TRUE(book.asks(5).empty());                // stays on the bid side
+    EXPECT_FALSE(book.is_stale());
+}

@@ -8,6 +8,8 @@ enum class MsgType : uint8_t {
     Add       = 'A',
     Delete    = 'D',
     Trade     = 'T',
+    Execute   = 'E',  // resting order executed (ITCH 'E'): reduces order_id by quantity
+    Replace   = 'U',  // order replace (ITCH 'U'): orig_order_id -> order_id
     Heartbeat = 'H',
     Unknown   = 0,
 };
@@ -22,6 +24,7 @@ struct FeedMessage {
     char     side;            // 'B' = bid, 'S' = ask
     int64_t  price;           // fixed-point, 8 decimal places (e.g., 10000000000 = $100.00)
     uint32_t quantity;
+    uint64_t orig_order_id;   // Replace only: the order being replaced
 };
 
 } // namespace mda
