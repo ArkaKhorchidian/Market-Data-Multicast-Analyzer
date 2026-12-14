@@ -30,6 +30,10 @@ public:
     bool start();
     void stop();
 
+    // Make a blocked next_packet() return nullopt. Async-signal-safe (wraps
+    // pcap_breakloop), so it can be called from a SIGINT handler.
+    void break_loop();
+
     // Returns next captured packet, or nullopt on timeout / error
     std::optional<Packet> next_packet();
 
